@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ofenfeuer</title>
+<meta name="claude:search" content="Ofenfeuer ist ein Pizzeria-Managementspiel von Fast-Shift_J Studios im Browser. Du belegst Pizzen nach Bestellung, backst sie im Steinofen, bevor sie verbrennen, kassierst Trinkgeld und baust deinen Laden aus. Ein Kochspiel im Time-Management-Stil für Maus und Touch.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Figtree:wght@500;700;800&display=swap">
+<style>
+/* Layout: Gäste oben, Ofen + Ausgabe in der Mitte, Belegbrett unten (breit: zwei Spalten) */
+:root{
+  --ember:#FF7A1A; --night:#1b100d; --brick:#7a3424; --wood:#3a241b; --flour:#f7ecd9; --ink:#2a1a14; --basil:#7fb24a; --alarm:#ff4a3d; --muted:#bfa58f;
+  --display:"Alfa Slab One",Rockwell,Georgia,serif; --body:Figtree,system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:radial-gradient(ellipse at 50% 120%,#4a1f0c 0,var(--night) 60%) fixed var(--night);color:var(--flour);font:500 14px/1.35 var(--body);-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--ember);outline-offset:2px}
+button:disabled{cursor:default}
+#app{max-width:1040px;min-height:100%;margin:0 auto;padding:8px 16px 12px;display:flex;flex-direction:column;gap:8px}
+header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.logo{margin-right:auto;line-height:1}
+.logo b{display:block;font:400 22px/1 var(--display);color:var(--ember);letter-spacing:.5px}
+.logo small{font-size:11px;color:var(--muted)}
+.stat{background:var(--wood);border-radius:10px;padding:4px 10px;text-align:center;font-variant-numeric:tabular-nums;min-width:60px}
+.stat span{display:block;font-size:10px;color:var(--muted)}
+.stat strong{font:400 16px/1.2 var(--display)}
+.icon{width:40px;height:40px;border-radius:10px;background:var(--wood);font-weight:800}
+#daybar{height:5px;background:var(--wood);border-radius:3px;overflow:hidden}
+#daybar i{display:block;height:100%;background:var(--ember);width:0}
+main{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:860px){main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}}
+.col{display:flex;flex-direction:column;gap:8px;min-width:0}
+h2{font:400 13px var(--display);color:var(--muted)}
+
+#guests{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.seat{min-height:156px;display:flex;flex-direction:column;align-items:center;border-radius:12px;padding:4px 3px 6px;background:rgba(255,255,255,.04)}
+.seat.empty{justify-content:center;color:#7d6658;font-size:12px}
+.seat .face{width:52px;height:52px;flex:none}
+.ticket{width:100%;flex:1;background:var(--flour);color:var(--ink);border-radius:4px 4px 10px 10px;border-top:3px dashed #c9b492;padding:4px 3px;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+.ticket b{font:400 clamp(9.5px,2.7vw,12px)/1.15 var(--display);overflow-wrap:anywhere}
+.need{display:flex;flex-wrap:wrap;justify-content:center;gap:1px}
+.need svg{width:19px;height:19px}
+.bar{width:100%;height:6px;background:#d8c6a8;border-radius:3px;overflow:hidden;margin-top:auto}
+.bar i{display:block;height:100%;width:100%;background:var(--basil)}
+.seat.ready{background:rgba(255,122,26,.28);box-shadow:0 0 0 2px var(--ember)}
+.seat.bye .face{animation:hop .5s ease 2}
+@keyframes hop{50%{transform:translateY(-8px)}}
+
+#oven{background:repeating-linear-gradient(0deg,transparent 0 17px,#4d1f15 17px 19px),repeating-linear-gradient(90deg,var(--brick) 0 40px,#8c3f2b 40px 80px);border-radius:120px 120px 14px 14px/70px 70px 14px 14px;padding:22px 14px 10px;display:grid;grid-template-columns:repeat(var(--slots),minmax(0,1fr));gap:8px}
+.slot{position:relative;border-radius:60px 60px 10px 10px;background:radial-gradient(ellipse at 50% 100%,var(--ember) 0,#a32c08 35%,#220a04 75%);border:4px solid #2b150f;aspect-ratio:1/1.08;max-height:150px;width:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;overflow:hidden}
+.slot::after{content:"";position:absolute;inset:auto 0 0;height:40%;background:radial-gradient(ellipse at 30% 100%,#ffd36a88,transparent 60%),radial-gradient(ellipse at 75% 100%,#ffb02e88,transparent 55%);animation:flicker 1.3s infinite alternate;pointer-events:none}
+@keyframes flicker{30%{opacity:.5}60%{opacity:1;transform:scaleY(1.2)}100%{opacity:.7}}
+.slot svg{width:74%;height:auto;position:relative;z-index:1}
+.slot .lbl{position:relative;z-index:2;font-weight:800;font-size:12px;text-shadow:0 1px 3px #000}
+.slot .meter{position:absolute;z-index:2;left:8px;right:8px;top:12px;height:7px;border-radius:4px;background:#0008;overflow:hidden}
+.meter em{position:absolute;top:0;bottom:0;background:#7fb24a88}
+.meter i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--flour);opacity:.9}
+.slot.good{border-color:var(--basil);box-shadow:0 0 14px var(--basil)}
+.slot.late{border-color:var(--alarm);animation:blink .4s steps(2) infinite}
+@keyframes blink{50%{box-shadow:0 0 18px var(--alarm)}}
+
+#pass{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--wood);border-radius:12px;padding:6px}
+.tray{height:62px;border-radius:8px;border:2px dashed #7a5a47;display:flex;align-items:center;justify-content:center;gap:4px;color:#a88c78;font-size:12px}
+.tray.full{border-style:solid;color:var(--flour)}
+.tray svg{width:50px;height:50px}
+.tray u{text-decoration:none;font-size:18px;color:var(--muted)}
+
+#station{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr);gap:8px;align-items:center;background:linear-gradient(100deg,#b98a57,#a5743f);border-radius:14px;padding:8px}
+#board svg{width:100%;height:auto;max-height:150px;display:block}
+.actions{display:flex;flex-direction:column;gap:6px}
+.go{background:var(--ember);color:#210d02;font:400 17px var(--display);border-radius:10px;padding:13px 10px}
+.go:disabled{opacity:.45}
+.quiet{background:#2a1a14aa;border-radius:10px;padding:7px 10px;font-weight:700}
+#ings{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.ing{background:var(--wood);border-radius:12px;padding:5px 1px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:700;min-height:60px;border:2px solid transparent;overflow:hidden}
+.ing svg{width:32px;height:32px}
+.ing[aria-pressed=true]{border-color:var(--ember);background:#6b3411}
+.ing:active{transform:scale(.94)}
+#msg{min-height:19px;text-align:center;font-weight:800;color:var(--ember)}
+
+#veil{position:fixed;inset:0;background:#120906e6;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px;z-index:9}
+#veil[hidden]{display:none}
+.card{margin:auto;width:100%;max-width:430px;background:var(--flour);color:var(--ink);border-radius:18px;padding:22px 20px;display:flex;flex-direction:column;gap:12px}
+.card h1{font:400 clamp(30px,10vw,44px)/1.05 var(--display);color:#d65a00;text-align:center}
+.card h3{font:400 18px var(--display)}
+.center{text-align:center}
+.card ol{padding-left:20px;display:flex;flex-direction:column;gap:5px}
+.card table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+.card td{padding:4px 0;border-bottom:1px dashed #c9b492}
+.card td+td{text-align:right;font-weight:800}
+.card tr.sum td{font:400 19px var(--display);border-bottom:3px double var(--ink)}
+.stars{font-size:34px;text-align:center;color:#d65a00;letter-spacing:4px}
+.up{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid #dccaa9;padding-top:8px}
+.up small{display:block;color:#6d5445}
+.up button{background:var(--ink);color:var(--flour);border-radius:8px;padding:9px 12px;font-weight:800;white-space:nowrap}
+.up button:disabled{opacity:.4}
+.card .go{width:100%}
+.link{text-decoration:underline;color:#6d5445;padding:4px}
+@media(max-height:820px) and (max-width:859px){
+  #app{gap:6px;padding-top:6px;padding-bottom:6px}.col{gap:6px}.seat{min-height:132px}.seat .face{width:38px;height:38px}
+  #oven{padding-top:14px;padding-bottom:6px}.slot{max-height:104px}.tray{height:48px}.tray svg{width:40px;height:40px}
+  #board svg{max-height:96px}.go{padding:9px}.quiet{padding:5px}.ing{min-height:50px;padding:3px 1px}.ing svg{width:26px;height:26px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo"><b>Ofenfeuer</b><small>Fast-Shift_J Studios</small></div>
+    <div class="stat"><span id="dayLbl">Tag 1</span><strong id="clock">3:00</strong></div>
+    <div class="stat"><span>Kasse</span><strong id="cash">0 €</strong></div>
+    <button class="icon" id="sound" aria-label="Ton an oder aus">♪</button>
+    <button class="icon" id="pause" aria-label="Pause">❚❚</button>
+  </header>
+  <div id="daybar"><i></i></div>
+  <main>
+    <div class="col">
+      <div id="guests" aria-label="Gäste"></div>
+      <div id="oven" aria-label="Ofen"></div>
+      <div id="pass" aria-label="Ausgabe"></div>
+    </div>
+    <div class="col">
+      <div id="msg" role="status"></div>
+      <div id="station">
+        <div id="board"></div>
+        <div class="actions">
+          <button class="go" id="bake">In den Ofen</button>
+          <button class="quiet" id="trash">Brett leeren</button>
+        </div>
+      </div>
+      <div id="ings"></div>
+    </div>
+  </main>
+</div>
+<div id="veil"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const DAY = 180, SAVE = 'ofenfeuer.save.v1';
+
+/* ---------- Zutaten & Karte ---------- */
+const ING = {
+  sosse:['Soße',.4], kaese:['Mozzarella',.8], basilikum:['Basilikum',.2], salami:['Salami',.9], pilze:['Pilze',.6],
+  schinken:['Schinken',1], paprika:['Paprika',.5], zwiebeln:['Zwiebeln',.3], oliven:['Oliven',.6], ananas:['Ananas',.7]
+};
+const MENU = [ // [Name, ab Tag, Preis, Belag]
+  ['Margherita',1,7,'sosse kaese basilikum'], ['Salami',1,8.5,'sosse kaese salami'], ['Funghi',1,8,'sosse kaese pilze'],
+  ['Prosciutto',2,9,'sosse kaese schinken'], ['Diavola',2,10,'sosse kaese salami paprika'],
+  ['Hawaii',3,10.5,'sosse kaese schinken ananas'], ['Vegetaria',3,10.5,'sosse kaese pilze paprika zwiebeln'],
+  ['Capricciosa',4,12,'sosse kaese schinken pilze oliven'], ['Bianca',5,9.5,'kaese zwiebeln oliven basilikum']
+];
+const UPGRADES = [
+  {id:'slot3', name:'Dritte Ofenkammer', text:'Drei Pizzen gleichzeitig backen', cost:90},
+  {id:'slot4', name:'Vierte Ofenkammer', text:'Vier Pizzen gleichzeitig backen', cost:220, needs:'slot3'},
+  {id:'stein', name:'Schamottstein', text:'Pizzen verbrennen 3 Sekunden später', cost:120},
+  {id:'turbo', name:'Buchenholz', text:'Der Ofen backt 25 % schneller', cost:150},
+  {id:'bank',  name:'Gepolsterte Bank', text:'Gäste warten 25 % länger', cost:100},
+  {id:'glas',  name:'Trinkgeldglas', text:'40 % mehr Trinkgeld', cost:130}
+];
+
+/* ---------- Zeichnen ---------- */
+const piece = {
+  sosse:'<path d="M0-11C7-12 12-6 11 1S4 12-3 11-12 4-11-3-6-10 0-11Z" fill="#c23a22"/>',
+  kaese:'<path d="M-9-4C-7-11 3-11 6-6S13 4 6 8-7 11-10 5-11 1-9-4Z" fill="#fff0b8"/>',
+  basilikum:'<path d="M-9 6C-10-4-1-10 9-8 10 2 2 10-9 6Z" fill="#3f8f35"/><path d="M-8 6 6-5" stroke="#9fd17e" stroke-width="1.5"/>',
+  salami:'<circle r="9" fill="#a92a20"/><circle r="9" fill="none" stroke="#7b1c15" stroke-width="2"/><g fill="#f2c9b5"><circle cx="-3" cy="-2" r="1.6"/><circle cx="3" cy="2" r="1.3"/><circle cx="1" cy="-5" r="1"/></g>',
+  pilze:'<path d="M-10 0C-10-13 10-13 10 0H4L3 9H-3L-4 0Z" fill="#e8d3b0" stroke="#8a6a48" stroke-width="2"/>',
+  schinken:'<path d="M-9-7 6-9 10 3 1 10-10 5Z" fill="#ee8f8f"/><path d="M-6 0 5-3" stroke="#ffd4d0" stroke-width="2" fill="none"/>',
+  paprika:'<path d="M-9 4C-6-9 7-9 9 3" fill="none" stroke="#e8b414" stroke-width="5" stroke-linecap="round"/>',
+  zwiebeln:'<circle r="8" fill="none" stroke="#a05a9c" stroke-width="3"/><circle r="4" fill="none" stroke="#e8c9e6" stroke-width="1.5"/>',
+  oliven:'<circle r="7" fill="#2e2b22"/><circle r="2.6" fill="#8d8a6a"/>',
+  ananas:'<path d="M-9 6 0-10 9 6Q0 11-9 6Z" fill="#ffcf2e" stroke="#c98d00" stroke-width="1.5"/>'
+};
+const iconSvg = k => `<svg viewBox="-13 -13 26 26" aria-label="${ING[k][0]}" role="img">${k==='kaese'?'<circle r="12.5" fill="#d99a3d"/>':''}${piece[k]}</svg>`;
+
+// Zustand: 0 roh, 1 fertig gebacken, 2 verbrannt. tone 0..1 = Bräunung
+function pizzaSvg(tops, tone=0, burnt=false){
+  const mix=(a,b)=>'#'+[0,2,4].map(i=>Math.round(parseInt(a.substr(i,2),16)*(1-tone)+parseInt(b.substr(i,2),16)*tone).toString(16).padStart(2,'0')).join('');
+  let s=`<circle r="96" fill="${mix('f3dfb4','c9822f')}"/><circle r="80" fill="${mix('f7e7c2','e0a44c')}"/>`;
+  if(tops.includes('sosse')) s+='<circle r="79" fill="#c23a22"/>';
+  const at=(k,n,r,off,sc)=>{for(let i=0;i<n;i++){const a=off+i/n*6.283;s+=`<g transform="translate(${(Math.cos(a)*r).toFixed(1)} ${(Math.sin(a)*r).toFixed(1)}) rotate(${(i*71)%360}) scale(${sc})">${piece[k]}</g>`}};
+  if(tops.includes('kaese')){at('kaese',9,56,.2,2.2);at('kaese',4,24,.9,2.4)}
+  Object.keys(ING).filter(k=>k!=='sosse'&&k!=='kaese'&&tops.includes(k)).forEach((k,j)=>{
+    const big = k==='basilikum'?1.5:1.35; at(k,6,54,j*.62,big); at(k,3,23,j*.9+.5,big);
+  });
+  if(tone>.6) s+=`<g fill="#7a3d10" opacity="${(tone-.6)}"><circle cx="-62" cy="-58" r="9"/><circle cx="70" cy="44" r="7"/><circle cx="-20" cy="86" r="6"/></g>`;
+  if(burnt) s+='<circle r="96" fill="#140a06" opacity=".82"/>';
+  return `<svg viewBox="-100 -100 200 200" aria-hidden="true">${s}</svg>`;
+}
+
+function faceSvg(g, mood){ // mood 0 froh, 1 wartend, 2 sauer
+  const mouth=['M-11 9Q0 20 11 9','M-9 13H9','M-10 17Q0 7 10 17'][mood];
+  const brow=mood===2?'M-15-12-6-7M15-12 6-7':'';
+  const hair=['<path d="M-24-4C-28-34 28-34 24-4 16-18-10-12-24-4Z"/>','<path d="M-23 14C-34-36 34-36 23 14L19-10Q0-22-19-10Z"/>','<circle cy="-26" r="10"/><path d="M-23-6C-24-30 24-30 23-6 10-20-10-20-23-6Z"/>','<path d="M-22-10C-20-28 0-32 6-24 20-28 25-14 23-6 8-18-8-16-22-10Z"/>'][g.hair];
+  return `<svg class="face" viewBox="-32 -36 64 68" aria-hidden="true"><path d="M-28 32C-26 16 26 16 28 32Z" fill="${g.shirt}"/><circle r="23" fill="${mood===2?'#e8806a':g.skin}"/><g fill="${g.col}">${hair}</g><circle cx="-8" cy="-2" r="3" fill="#2a1a14"/><circle cx="8" cy="-2" r="3" fill="#2a1a14"/><path d="${mouth}${brow}" stroke="#2a1a14" stroke-width="2.8" fill="none" stroke-linecap="round"/></svg>`;
+}
+
+/* ---------- Speicherstand ---------- */
+const fresh = () => ({day:1, money:0, ups:[], best:0, sound:true});
+let save = fresh(), canStore = true;
+try{
+  const raw = JSON.parse(localStorage.getItem(SAVE));
+  if(raw && Number.isFinite(raw.day) && Number.isFinite(raw.money) && Array.isArray(raw.ups)) save = {...fresh(), ...raw};
+}catch(e){ canStore = false }
+const persist = () => { try{ localStorage.setItem(SAVE, JSON.stringify(save)); canStore=true }catch(e){ canStore=false } };
+const has = id => save.ups.includes(id);
+
+/* ---------- Spielzustand ---------- */
+let S = null, mode = 'menu';
+const slotCount = () => has('slot4')?4:has('slot3')?3:2;
+const bakeAt = () => has('turbo')?6.75:9;              // ab hier fertig
+const burnAt = () => bakeAt() + (has('stein')?9:6);    // ab hier verbrannt
+const euro = v => v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const rnd = a => a[Math.random()*a.length|0];
+
+function newDay(){
+  S = {t:0, next:1, board:[], seats:[null,null,null,null], oven:Array(slotCount()).fill(null), pass:[null,null,null],
+       st:{served:0,lost:0,burnt:0,revenue:0,tips:0,goods:0}};
+  mode='play'; $('veil').hidden=true; say('Der Ofen ist heiß. Die ersten Gäste kommen.'); renderAll();
+}
+
+function spawn(){
+  const free = S.seats.map((s,i)=>s?-1:i).filter(i=>i>=0);
+  if(!free.length) return false;
+  const m = rnd(MENU.filter(m=>m[1]<=save.day));
+  const max = Math.max(34, 62-save.day*4) * (has('bank')?1.25:1);
+  S.seats[rnd(free)] = {m:MENU.indexOf(m), wait:max, max, mood:0, done:0,
+    face:{skin:rnd(['#f4cda8','#e0a878','#b9774e','#8a5434','#f7dcc4']), col:rnd(['#2a1a14','#6b3f22','#d9a441','#a8432a','#c9c4bc']), shirt:rnd(['#4f8fb0','#7fb24a','#d65a7c','#e8b414','#8b6cc4']), hair:Math.random()*4|0}};
+  sfx(660,.08); setTimeout(()=>sfx(880,.12),90);
+  return true;
+}
+
+const recipe = g => MENU[g.m][3].split(' ');
+const matches = (tops, g) => { const r=recipe(g); return r.length===tops.length && r.every(k=>tops.includes(k)) };
+const stage = p => p.bake<bakeAt()?0:p.bake<burnAt()?1:2;
+const tone = p => Math.min(1, p.bake/bakeAt()*.85 + Math.max(0,p.bake-bakeAt())/(burnAt()-bakeAt())*.15);
+
+/* ---------- Aktionen ---------- */
+function toggleIng(k){
+  if(mode!=='play') return;
+  const i=S.board.indexOf(k); i<0?S.board.push(k):S.board.splice(i,1);
+  sfx(300+Object.keys(ING).indexOf(k)*45,.05); renderBoard();
+}
+function toOven(){
+  if(mode!=='play'||!S.board.length) return;
+  const i=S.oven.indexOf(null);
+  if(i<0) return say('Alle Ofenkammern sind belegt. Hol erst eine Pizza raus.',true);
+  const cost = .6 + S.board.reduce((a,k)=>a+ING[k][1]*.6,0);
+  S.st.goods+=cost;
+  S.oven[i]={tops:S.board, bake:0}; S.board=[];
+  sfx(160,.2); say('Ab in den Ofen.'); renderBoard(); renderOven();
+}
+function takeOut(i){
+  if(mode!=='play') return;
+  const p=S.oven[i]; if(!p) return;
+  const st=stage(p);
+  if(st===0) return say('Noch roh. Warte, bis die Kammer grün leuchtet.',true);
+  if(st===2){ S.oven[i]=null; S.st.burnt++; sfx(110,.3); say('Verbrannt. Die landet im Eimer.',true); return renderOven() }
+  const j=S.pass.indexOf(null);
+  if(j<0) return say('Die Ausgabe ist voll. Serviere oder wirf eine Pizza weg.',true);
+  // Perfekt = erste Hälfte des Fertig-Fensters
+  S.pass[j]={tops:p.tops, perfect:p.bake < bakeAt()+(burnAt()-bakeAt())/2, tone:tone(p)};
+  S.oven[i]=null; sfx(740,.1);
+  say(S.seats.some(g=>g&&!g.done&&matches(p.tops,g))?'Duftet! Tipp den leuchtenden Gast an.':'Diese Pizza hat niemand bestellt.');
+  renderOven(); renderPass(); markReady();
+}
+function serve(i){
+  if(mode!=='play') return;
+  const g=S.seats[i]; if(!g||g.done) return;
+  const j=S.pass.findIndex(p=>p&&matches(p.tops,g));
+  if(j<0) return say(`${MENU[g.m][0]}: ${recipe(g).map(k=>ING[k][0]).join(', ')}`);
+  const p=S.pass[j], price=MENU[g.m][2];
+  const tip = Math.round(price*(.3*g.wait/g.max + (p.perfect?.1:0))*(has('glas')?1.4:1)*10)/10;
+  S.pass[j]=null; S.st.served++; S.st.revenue+=price; S.st.tips+=tip; save.money+=price+tip;
+  g.done=1.1; g.mood=0;
+  say(`+${euro(price)} und ${euro(tip)} Trinkgeld${p.perfect?' – perfekt gebacken!':''}`);
+  sfx(988,.09); setTimeout(()=>sfx(1319,.18),80);
+  renderPass(); renderGuests(); renderHud();
+}
+
+/* ---------- Ablauf ---------- */
+function update(dt){
+  S.t+=dt;
+  // In den letzten 25 Sekunden kommt niemand mehr herein
+  let dirty=false;
+  if(S.t<DAY-25){
+    S.next-=dt;
+    if(S.next<=0){
+      const came=spawn(); dirty=came;
+      S.next = came ? Math.max(5.5, 12.5-save.day)*(.8+Math.random()*.4) : 2;
+    }
+  }
+  S.seats.forEach((g,i)=>{
+    if(!g) return;
+    if(g.done){ g.done-=dt; if(g.done<=0){S.seats[i]=null;dirty=true} return }
+    g.wait-=dt;
+    const mood = g.wait>g.max*.55?0:g.wait>g.max*.25?1:2;
+    if(mood!==g.mood){g.mood=mood;dirty=true}
+    if(g.wait<=0){S.seats[i]=null;S.st.lost++;dirty=true;sfx(130,.25);say('Ein Gast ist verärgert gegangen.',true)}
+  });
+  S.oven.forEach(p=>{
+    if(!p) return;
+    const before=stage(p); p.bake=Math.min(burnAt()+.01,p.bake+dt);
+    const after=stage(p);
+    if(after!==before){ after===1?sfx(1046,.2):sfx(120,.4) }
+    const t=Math.floor(tone(p)*10); if(t!==p.shade||after!==before){p.shade=t; S.ovenDirty=true}
+  });
+  if(dirty) renderGuests();
+  if(S.ovenDirty){S.ovenDirty=false;renderOven()}
+  if(S.t>=DAY) endDay();
+}
+
+/* ---------- Anzeige ---------- */
+function say(text,bad){ $('msg').textContent=text; $('msg').style.color=bad?'var(--alarm)':'var(--ember)' }
+function renderHud(){
+  $('dayLbl').textContent='Tag '+save.day;
+  $('cash').textContent=Math.floor(save.money)+' €';
+  const left=Math.max(0,Math.ceil(DAY-(S?S.t:0)));
+  $('clock').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+}
+function renderGuests(){
+  const box=$('guests');
+  if(box.children.length!==4){ box.innerHTML=''; for(let i=0;i<4;i++){const b=document.createElement('button');b.onclick=()=>serve(i);box.append(b)} }
+  [...box.children].forEach((el,i)=>{
+    const g=S&&S.seats[i];
+    // Inhalt nur bei Änderung ersetzen, damit Antippen nie ins Leere geht
+    const key=g?[g.m,g.mood,g.done>0,JSON.stringify(g.face)].join():'';
+    if(el.dataset.key===key && el.className) return;
+    el.dataset.key=key;
+    if(!g){el.className='seat empty';el.innerHTML='frei';el.disabled=true;el.setAttribute('aria-label','Freier Platz');return}
+    el.disabled=false; el.className='seat'+(g.done?' bye':'');
+    el.setAttribute('aria-label','Gast bestellt '+MENU[g.m][0]+': '+recipe(g).map(k=>ING[k][0]).join(', '));
+    el.innerHTML=faceSvg(g.face,g.mood)+`<span class="ticket">${g.done?'<b>Grazie!</b>':`<b>${MENU[g.m][0]}</b><span class="need">${recipe(g).map(iconSvg).join('')}</span><span class="bar"><i></i></span>`}</span>`;
+  });
+  markReady();
+}
+function markReady(){
+  [...$('guests').children].forEach((el,i)=>{const g=S&&S.seats[i];el.classList.toggle('ready',!!(g&&!g.done&&S.pass.some(p=>p&&matches(p.tops,g))))});
+}
+function renderOven(){
+  const box=$('oven'), n=S?S.oven.length:slotCount();
+  box.style.setProperty('--slots',n);
+  if(box.children.length!==n){ box.innerHTML=''; for(let i=0;i<n;i++){const b=document.createElement('button');b.onclick=()=>takeOut(i);
+    b.innerHTML='<span class="meter" hidden><em></em><i></i></span><span class="art"></span><span class="lbl"></span>';b.querySelector('.art').style.display='contents';box.append(b)} }
+  [...box.children].forEach((el,i)=>{
+    const p=S&&S.oven[i], st=p?stage(p):-1, late=p&&st===1&&p.bake>burnAt()-2.5;
+    el.className='slot'+(late?' late':st===1?' good':'');
+    const label=!p?'leer':st===0?'backt …':late?'Raus damit!':st===1?'fertig':'verbrannt';
+    el.querySelector('.lbl').textContent=label;
+    el.querySelector('.art').innerHTML=p?pizzaSvg(p.tops,tone(p),st===2):'';
+    el.querySelector('.meter').hidden=!p;
+    el.setAttribute('aria-label',`Ofenkammer ${i+1}: ${label}`);
+  });
+}
+function renderPass(){
+  const box=$('pass');
+  box.innerHTML='';
+  for(let j=0;j<3;j++){
+    const p=S&&S.pass[j], b=document.createElement('button');
+    b.className='tray'+(p?' full':''); b.disabled=!p;
+    b.innerHTML=p?pizzaSvg(p.tops,p.tone)+'<u aria-hidden="true">✕</u>':'Ausgabe';
+    b.setAttribute('aria-label',p?'Pizza wegwerfen':'Freier Ausgabeplatz');
+    b.onclick=()=>{ if(mode!=='play')return; S.pass[j]=null; say('Pizza weggeworfen.'); renderPass(); markReady() };
+    box.append(b);
+  }
+}
+function renderBoard(){
+  const tops=S?S.board:[];
+  $('board').innerHTML=pizzaSvg(tops);
+  $('bake').disabled=!tops.length;
+  [...$('ings').children].forEach(b=>b.setAttribute('aria-pressed',tops.includes(b.dataset.k)));
+}
+function renderBars(){
+  if(!S) return;
+  [...$('guests').children].forEach((el,i)=>{
+    const g=S.seats[i], bar=el.querySelector('.bar i'); if(!g||!bar) return;
+    const f=Math.max(0,g.wait/g.max); bar.style.width=f*100+'%'; bar.style.background=f>.55?'var(--basil)':f>.25?'var(--ember)':'var(--alarm)';
+  });
+  [...$('oven').children].forEach((el,i)=>{
+    const p=S.oven[i]; if(!p) return;
+    const full=burnAt(), em=el.querySelector('em');
+    em.style.left=bakeAt()/full*100+'%'; em.style.right='0';
+    el.querySelector('.meter i').style.width=Math.min(1,p.bake/full)*100+'%';
+  });
+  $('daybar').firstElementChild.style.width=Math.min(100,S.t/DAY*100)+'%';
+  renderHud();
+}
+function renderAll(){ renderGuests(); renderOven(); renderPass(); renderBoard(); renderHud(); renderBars() }
+
+/* ---------- Bildschirme ---------- */
+function screen(html){ const v=$('veil'); v.innerHTML=`<div class="card" role="dialog" aria-modal="true">${html}</div>`; v.hidden=false; v.scrollTop=0; $('app').inert=true; const b=v.querySelector('.go'); if(b) b.focus({preventScroll:true}) }
+function closeScreen(){ $('veil').hidden=true; $('app').inert=false }
+function start(){ closeScreen(); audio(); newDay() }
+
+function showMenu(){
+  mode='menu';
+  const cont = save.day>1;
+  screen(`<div class="center">${pizzaSvg(['sosse','kaese','salami','basilikum'],.9).replace('<svg ','<svg width="120" height="120" ')}</div>
+  <h1>Ofenfeuer</h1><p class="center">Ein Pizzeria-Spiel von <b>Fast-Shift_J Studios</b></p>
+  <ol><li>Tipp die Zutaten an, die auf dem Bon stehen.</li><li>Schieb die Pizza in den Ofen und hol sie raus, wenn die Kammer <b>grün</b> leuchtet.</li><li>Tipp den leuchtenden Gast an, um zu servieren. Wer schnell ist, bekommt mehr Trinkgeld.</li></ol>
+  <button class="go" id="play">${cont?`Tag ${save.day} öffnen`:'Laden öffnen'}</button>
+  <p class="center">${cont?`Kasse ${euro(save.money)} · <button class="link" id="shop">Zum Ausbau</button> · <button class="link" id="reset">Neu anfangen</button>`:'Ein Tag dauert 3 Minuten.'}</p>
+  ${canStore?'':'<p class="center">Dein Browser blockiert das Speichern. Der Fortschritt geht beim Schließen verloren.</p>'}`);
+  $('play').onclick=start;
+  if(cont){ $('shop').onclick=()=>showShop(); $('reset').onclick=confirmReset }
+}
+function confirmReset(){
+  screen(`<h3>Wirklich neu anfangen?</h3><p>Tag ${save.day}, ${euro(save.money)} und alle Ausbauten werden gelöscht.</p><button class="go" id="no">Behalten</button><button class="link" id="yes">Fortschritt löschen</button>`);
+  $('no').onclick=showMenu;
+  $('yes').onclick=()=>{save={...fresh(),sound:save.sound};persist();S=null;renderAll();showMenu()};
+}
+function endDay(){
+  mode='report'; S.t=DAY; renderBars();
+  const t=S.st, open=S.seats.filter(g=>g&&!g.done).length;
+  const goods=Math.round(t.goods*100)/100, profit=t.revenue+t.tips-goods, total=t.served+t.lost;
+  // Wareneinsatz wird erst bei der Abrechnung bezahlt
+  save.money=Math.max(0,Math.round((save.money-goods)*100)/100);
+  const rate=total?t.served/total:0;
+  const stars=!t.served?0:rate>=.9&&!t.burnt?3:rate>=.7?2:1;
+  const record=profit>save.best; if(record) save.best=profit;
+  const news=MENU.filter(m=>m[1]===save.day+1).map(m=>m[0]);
+  const done=save.day; save.day++; persist();
+  S.report={done,stars,record,open,goods,profit,news};
+  showReport();
+}
+function showReport(){
+  const t=S.st, r=S.report;
+  screen(`<h3 class="center">Feierabend, Tag ${r.done}</h3>
+  <div class="stars" aria-label="${r.stars} von 3 Sternen">${'★'.repeat(r.stars)}${'☆'.repeat(3-r.stars)}</div>
+  <table><tr><td>Zufriedene Gäste</td><td>${t.served}</td></tr><tr><td>Verärgert gegangen</td><td>${t.lost}</td></tr>
+  ${r.open?`<tr><td>Bei Ladenschluss noch hungrig</td><td>${r.open}</td></tr>`:''}<tr><td>Verbrannte Pizzen</td><td>${t.burnt}</td></tr>
+  <tr><td>Umsatz</td><td>${euro(t.revenue)}</td></tr><tr><td>Trinkgeld</td><td>${euro(t.tips)}</td></tr><tr><td>Wareneinsatz</td><td>−${euro(r.goods)}</td></tr>
+  <tr class="sum"><td>Gewinn</td><td>${euro(r.profit)}</td></tr></table>
+  ${r.record&&r.done>1?'<p class="center"><b>Dein bisher bester Tag!</b></p>':''}
+  ${r.news.length?`<p class="center">Neu auf der Karte: <b>${r.news.join(', ')}</b></p>`:''}
+  <button class="go" id="next">Weiter zum Ausbau</button>`);
+  $('next').onclick=()=>showShop();
+}
+function showShop(){
+  mode='shop';
+  screen(`<h3>Ausbau</h3><p>In der Kasse: <b>${euro(save.money)}</b></p>
+  ${UPGRADES.filter(u=>!u.needs||has(u.needs)).map(u=>`<div class="up"><div><b>${u.name}</b><small>${u.text}</small></div>${has(u.id)?'<b>✓ gekauft</b>':`<button data-u="${u.id}" ${save.money<u.cost?'disabled':''}>${u.cost} €</button>`}</div>`).join('')}
+  <button class="go" id="play">Tag ${save.day} öffnen</button>`);
+  $('veil').querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{
+    const u=UPGRADES.find(u=>u.id===b.dataset.u);
+    if(has(u.id)||save.money<u.cost) return;
+    save.money-=u.cost; save.ups.push(u.id); persist(); sfx(880,.15); renderHud(); const y=$('veil').scrollTop; showShop(); $('veil').scrollTop=y;
+  });
+  $('play').onclick=start;
+}
+function pause(){
+  if(mode!=='play') return;
+  mode='pause';
+  screen(`<h3 class="center">Pause</h3><button class="go" id="resume">Weiterbacken</button><p class="center"><button class="link" id="quit">Tag abbrechen</button></p><p class="center">Ein abgebrochener Tag wird nicht gespeichert.</p>`);
+  $('resume').onclick=()=>{closeScreen();mode='play'};
+  $('quit').onclick=()=>{ // Stand vom Tagesbeginn wiederherstellen
+    save.money=Math.max(0,save.money-S.st.revenue-S.st.tips); S=null; renderAll(); showMenu() };
+}
+
+/* ---------- Ton ---------- */
+let ac=null;
+function audio(){ try{ ac=ac||new AudioContext(); if(ac.state==='suspended') ac.resume() }catch(e){} }
+function sfx(f,d){
+  if(!save.sound||!ac) return;
+  const o=ac.createOscillator(), g=ac.createGain(), t=ac.currentTime;
+  o.type='triangle'; o.frequency.value=f; g.gain.setValueAtTime(.09,t); g.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t+d);
+}
+const soundLbl=()=>{$('sound').textContent=save.sound?'♪':'✕';$('sound').setAttribute('aria-pressed',save.sound)};
+
+/* ---------- Start ---------- */
+for(const k in ING){
+  const b=document.createElement('button'); b.className='ing'; b.dataset.k=k; b.innerHTML=iconSvg(k)+ING[k][0];
+  b.onclick=()=>toggleIng(k); $('ings').append(b);
+}
+$('bake').onclick=toOven;
+$('trash').onclick=()=>{ if(mode==='play'){S.board=[];renderBoard()} };
+$('pause').onclick=pause;
+$('sound').onclick=()=>{
+  save.sound=!save.sound; soundLbl(); audio();
+  // Mitten am Tag nur die Ton-Einstellung speichern, nicht die Kasse
+  try{const o=JSON.parse(localStorage.getItem(SAVE))||fresh();o.sound=save.sound;localStorage.setItem(SAVE,JSON.stringify(o))}catch(e){}
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.1,(now-last)/1000); last=now;
+  if(mode==='play'){ update(Math.max(0,dt)); if(mode==='play') renderBars() }
+  requestAnimationFrame(loop);
+}
+function boot(d){
+  soundLbl();
+  if(d&&d.S&&d.save){ // Seite wurde während eines Tages neu geladen
+    save=d.save; S=d.S; soundLbl(); renderAll();
+    if(S.report){mode='report';showReport()} else {mode='play';pause()}
+  } else { renderAll(); showMenu() }
+  requestAnimationFrame(loop);
+}
+window.claude?.hot?.snapshot?.(()=>(mode==='play'||mode==='pause'||mode==='report')?{S,save}:{});
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
